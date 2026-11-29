@@ -1,0 +1,22 @@
+class Order {
+    +Price: Integer
+}
+
+action MarkPaid for Order {
+    Price = 0
+}
+
+action OnPending for Order {
+    Price = 100
+}
+
+action OnPaid for Order {
+    Price = 0
+}
+
+state_machine OrderLifecycle for Order {
+    initial Pending
+    state Pending entry action OnPending exit action MarkPaid
+    state Paid entry action OnPaid
+    transition Pending on Pay guard Price > 0 -> Paid action MarkPaid
+}

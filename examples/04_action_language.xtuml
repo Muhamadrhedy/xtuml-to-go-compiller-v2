@@ -1,0 +1,21 @@
+@startuml
+class Calculator {
+    +value: Integer
+    +limit: Integer
+}
+
+action Compute for Calculator returns Integer {
+    result = 0
+    if value > limit then
+        result = value
+    else
+        result = limit
+    end
+    index = 0
+    while index < 3 do
+        index = index + 1
+    end
+    value = result
+    return result
+}
+@enduml

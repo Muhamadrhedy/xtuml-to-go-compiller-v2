@@ -1,0 +1,12 @@
+@startuml
+package parser_smoke
+class Simple {
+    +id: String
+    -count: Integer
+    #enabled: Boolean
+    ~ratio: Float
+    +Reset(): Boolean
+    -Add(amount: Integer): Integer
+}
+association Simple related Simple 0..1
+@enduml

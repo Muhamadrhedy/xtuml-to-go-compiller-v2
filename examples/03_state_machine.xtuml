@@ -1,0 +1,28 @@
+@startuml
+class Ticket {
+    +id: String
+    +priority: Integer
+}
+
+action OnOpen for Ticket {
+    priority = 1
+}
+
+action OnResolved for Ticket {
+    priority = 0
+}
+
+action AssignAgent for Ticket {
+    priority = 2
+}
+
+state_machine TicketLifecycle for Ticket {
+    initial Open
+    state Open entry action OnOpen exit action AssignAgent
+    state Assigned
+    state Resolved entry action OnResolved
+    transition Open on Assign guard priority > 0 -> Assigned action AssignAgent
+    transition Assigned on Resolve -> Resolved
+    transition Open on Close -> Resolved
+}
+@enduml

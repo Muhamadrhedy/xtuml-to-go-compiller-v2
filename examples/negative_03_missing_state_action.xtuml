@@ -1,0 +1,7 @@
+class Order {
+    +price: Integer
+}
+state_machine Lifecycle for Order {
+    initial Pending
+    state Pending entry action MissingAction
+}

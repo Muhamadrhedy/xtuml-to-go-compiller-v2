@@ -1,0 +1,17 @@
+@startuml
+class Counter {
+    +value: Integer
+}
+
+action Increase for Counter {
+    value = value + 1
+    if value > 10 then
+        value = 10
+    else
+        value = value + 1
+    end
+    while value < 15 do
+        value = value + 1
+    end
+}
+@enduml

@@ -1,0 +1,30 @@
+@startuml
+package class_relationships
+
+abstract class Account {
+    +GetBalance(): Float
+}
+
+class SavingsAccount extends Account {
+    +accountId: String
+    +interestRate: Float
+    +GetBalance(): Float
+}
+
+class CheckingAccount extends Account {
+    +accountId: String
+    +overdraftLimit: Float
+    +GetBalance(): Float
+}
+
+class Bank {
+    +name: String
+}
+
+class Branch {
+    +code: String
+}
+
+association Bank branches Branch 1..*
+association Branch accounts Account 0..*
+@enduml

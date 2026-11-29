@@ -1,0 +1,119 @@
+@startuml
+package acceptance_test
+
+// Abstract parent and concrete specializations
+abstract class Person {
+    +GetID(): String
+}
+
+class Student extends Person {
+    +id: String
+    +name: String
+    +nim: String
+    +credits: Integer
+    +GetID(): String
+    +Enroll(courseCode: String): Boolean
+}
+
+class Lecturer extends Person {
+    +id: String
+    +name: String
+    +employeeNumber: String
+    +GetID(): String
+}
+
+class Course {
+    +code: String
+    +title: String
+    +capacity: Integer
+}
+
+class Enrollment {
+    +id: String
+    +grade: Float
+}
+
+class Order {
+    +id: String
+    +Price: Integer
+    +Quantity: Integer
+}
+
+class OrderItem {
+    +sku: String
+    +quantity: Integer
+}
+
+class Product {
+    +sku: String
+    +name: String
+}
+
+class Employee {
+    +id: String
+    +name: String
+}
+
+class Department {
+    +code: String
+    +name: String
+}
+
+// Multiplicity and cardinality coverage:
+// 1, 0..1, 1..*, 0..*, and bounded 2..5
+association Student enrollments Enrollment 0..*
+association Lecturer courses Course 1..*
+association Course enrollments Enrollment 0..*
+association Order items OrderItem 1..*
+association OrderItem product Product 1
+association Employee manager Employee 0..1
+association Employee subordinates Employee 0..*
+association Department members Employee 2..5
+
+// State diagram: initial state, transitions, guard, entry/exit and action calls
+state_machine OrderLifecycle for Order {
+    initial Pending
+    state Pending entry action OnPending exit action OnLeavingPending
+    state Paid entry action OnPaid
+    state Cancelled
+    transition Pending on Pay guard Price > 0 -> Paid action MarkPaid
+    transition Pending on Cancel -> Cancelled action CancelOrder
+    transition Paid on Refund -> Cancelled
+}
+
+// Action diagram: assignment, if/else, while, return and attribute writes
+action OnPending for Order {
+    Price = 100
+}
+
+action OnLeavingPending for Order {
+    Quantity = Quantity
+}
+
+action OnPaid for Order {
+    Price = 0
+}
+
+action MarkPaid for Order {
+    Quantity = Quantity + 1
+}
+
+action CancelOrder for Order {
+    Price = 0
+}
+
+action CalculateTotal for Order returns Integer {
+    total = 0
+    subtotal = Price * Quantity
+    if subtotal > 100 then
+        total = subtotal - 10
+    else
+        total = subtotal
+    end
+    counter = 0
+    while counter < Quantity do
+        counter = counter + 1
+    end
+    return total
+}
+@enduml

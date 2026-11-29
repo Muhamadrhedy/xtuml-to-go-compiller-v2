@@ -1,0 +1,7 @@
+class A {
+    +id: String
+}
+class B {
+    +id: String
+}
+association A bs B 3..1

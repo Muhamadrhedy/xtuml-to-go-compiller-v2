@@ -1,0 +1,15 @@
+class Order {
+    +Price: Integer
+    +Quantity: Integer
+}
+
+action CalculateTotal for Order returns Integer {
+    total = 0
+    subtotal = 120 * 2
+    if subtotal > 100 then
+        total = subtotal - 10
+    else
+        total = subtotal
+    end
+    return total
+}
