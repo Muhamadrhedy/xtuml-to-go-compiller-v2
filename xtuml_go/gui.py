@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 from .compiler import compile_source, CompileError
 from .parser import parse
-from .visualizer import build_scene, draw_scene, export_scene
+from .visualizer import build_scene, draw_scene, export_scene, behavioral_action_offset
 
 # Color Hunt palette
 NAVY = "#0C2C55"
@@ -258,10 +258,10 @@ class CompilerApp(tk.Tk):
         self.diagram_tabs.pack(fill="both", expand=True)
         self.diagram_canvases = {}
         self.diagram_scenes = {}
-        self.diagram_positions = {"class": {}, "state": {}, "action": {}}
-        self.diagram_zoom = {"class": 1.0, "state": 1.0, "action": 1.0}
+        self.diagram_positions = {"class": {}, "behavioral": {}}
+        self.diagram_zoom = {"class": 1.0, "behavioral": 1.0}
         self._drag_data = {}
-        for key, label in (("class", "Class Diagram"), ("state", "State Diagram"), ("action", "Action Diagram")):
+        for key, label in (("class", "Class Diagram"), ("behavioral", "Behavioral Diagram")):
             tab = tk.Frame(self.diagram_tabs, bg="#F8FAF8")
             self.diagram_tabs.add(tab, text=label)
             canvas = tk.Canvas(tab, bg="#F8FAF8", highlightthickness=0,
@@ -391,7 +391,7 @@ class CompilerApp(tk.Tk):
     def _refresh_diagrams(self):
         if not hasattr(self, "current_model"):
             return
-        for key in ("class", "state", "action"):
+        for key in ("class", "behavioral"):
             scene = build_scene(key, self.current_model, self.diagram_positions[key])
             self.diagram_scenes[key] = scene
             canvas = self.diagram_canvases[key]
@@ -458,7 +458,7 @@ class CompilerApp(tk.Tk):
         return "break"
 
     def _active_diagram_key(self):
-        return ("class", "state", "action")[self.diagram_tabs.index(self.diagram_tabs.select())]
+        return ("class", "behavioral")[self.diagram_tabs.index(self.diagram_tabs.select())]
 
     def _on_diagram_tab_changed(self, _event=None):
         key = self._active_diagram_key()
@@ -518,14 +518,32 @@ class CompilerApp(tk.Tk):
         try:
             with open(path, encoding="utf-8") as f:
                 payload = json.load(f)
-            for key in ("class", "state", "action"):
-                values = payload.get(key, {})
-                if isinstance(values, dict):
-                    self.diagram_positions[key] = {
-                        str(nid): (float(pos[0]), float(pos[1]))
-                        for nid, pos in values.items()
-                        if isinstance(pos, list) and len(pos) == 2
-                    }
+            # Accept both the current integrated layout and legacy layouts
+            # saved when State and Action were separate tabs.
+            class_values = payload.get("class", {})
+            if isinstance(class_values, dict):
+                self.diagram_positions["class"] = {
+                    str(nid): (float(pos[0]), float(pos[1]))
+                    for nid, pos in class_values.items()
+                    if isinstance(pos, list) and len(pos) == 2
+                }
+            behavioral_values = payload.get("behavioral", {})
+            if not isinstance(behavioral_values, dict):
+                behavioral_values = {}
+            for legacy_key in ("state", "action"):
+                legacy_values = payload.get(legacy_key, {})
+                if isinstance(legacy_values, dict):
+                    for nid, pos in legacy_values.items():
+                        if isinstance(pos, list) and len(pos) == 2:
+                            # Legacy Action tab coordinates are shifted into
+                            # the right-hand Action Flow column.
+                            x = float(pos[0]) + (behavioral_action_offset(self.current_model) if legacy_key == "action" and hasattr(self, "current_model") else 0)
+                            behavioral_values[str(nid)] = [x, float(pos[1])]
+            self.diagram_positions["behavioral"] = {
+                str(nid): (float(pos[0]), float(pos[1]))
+                for nid, pos in behavioral_values.items()
+                if isinstance(pos, list) and len(pos) == 2
+            }
             self._refresh_diagrams()
             self.status.set(f"Diagram positions loaded: {os.path.basename(path)}")
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:

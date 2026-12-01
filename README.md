@@ -195,13 +195,14 @@ An unresolved transition action is retained as a TODO with a compiler warning fo
 The diagram preview is generated from the parsed model (IR), not from generated Go text.
 
 - **Class Diagram** renders every class, its attributes and operations, generalization, associations, and multiplicity labels.
-- **State Diagram** renders every state machine found across all classes, including initial pseudostates, states, transitions, guards, and entry/exit action labels.
-- **Action Diagram** renders every Action Language block found in the model. The current visual subset displays start/end, assignment, decision, else/merge, loop, and return nodes. Nested statements are included in the scene.
+- **Behavioral Diagram** combines every state machine and every Action Language block in one shared canvas. State machines are shown on the left and action control-flow graphs on the right.
+- Transition actions and state entry/exit actions are connected to their corresponding Action Flow start nodes with labeled orange dashed connectors.
+- The action-flow visual subset displays start/end, assignment, decision, else/merge, loop, and return nodes. Nested statements are included in the scene.
 - **Hybrid layout** starts with automatic positions and permits manual drag-and-drop. The current node positions can be saved to and loaded from JSON. Auto Layout resets the active diagram to generated positions.
 - **Export Active** exports the selected diagram to PNG or SVG. **Export All** exports all three diagram types in both formats to a selected folder.
 - PNG export uses Pillow. Install it with `python -m pip install Pillow`. SVG export uses the Python standard library.
 
-The visualizer is an editable diagram preview, not a full UML authoring environment. Connectors are rendered between node centers and the Action Diagram currently presents a structured visual sequence; advanced orthogonal routing, precise branch path routing, full xtUML Action Language semantics, and graphical editing of model source are not implemented. Position layouts are stored separately from source models.
+The visualizer is an editable diagram preview, not a full UML authoring environment. The Behavioral Diagram integrates the state and action views and links declared transition/entry/exit actions to their action-flow nodes. Connectors use simplified routing; advanced orthogonal routing, full xtUML Action Language semantics, and graphical editing of model source are not implemented. Position layouts are stored separately from source models.
 
 ## Phase 3B verification
 
