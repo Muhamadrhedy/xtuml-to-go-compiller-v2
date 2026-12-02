@@ -1,243 +1,223 @@
-# xtUML to Go Compiler (Python GUI)
+"""Shared orthogonal routing engine for class and behavioral diagrams."""
+from __future__ import annotations
+from .scene import Node, Edge, Scene
 
-An educational compiler project that translates a documented subset of UML/xtUML class models and simple state machines into Go source code.
+def _rect_intersection(node, toward_x, toward_y):
+    cx,cy=node.x+node.w/2,node.y+node.h/2
+    dx,dy=toward_x-cx,toward_y-cy
+    if dx==0 and dy==0: return cx,cy
+    tx=(node.w/2)/abs(dx) if dx else float("inf")
+    ty=(node.h/2)/abs(dy) if dy else float("inf")
+    t=min(tx,ty)
+    return cx+dx*t,cy+dy*t
 
-## Run
-Requires Python 3.10+ with Tkinter.
+def _self_loop_points(node, index=0, scale=1.0):
+    """Return a cubic loop routed outside the right edge of a self-associated node."""
+    offset=34+index*28
+    x=node.x+node.w
+    top=node.y+node.h*(0.22-index*0.04)
+    bottom=node.y+node.h*(0.78+index*0.04)
+    reach=x+78+index*42
+    return [(x-2,top),(reach,top-offset),(reach,bottom+offset),(x-2,bottom)]
 
-```bash
-python main.py
-```
-
-No third-party runtime packages are required.
-
-## Run tests
-From the project root:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-## Compiler pipeline
-1. **Lexer** (`xtuml_go/lexer.py`) tokenizes identifiers, symbols, directives and line breaks.
-2. **Parser** (`xtuml_go/parser.py`) performs recursive-descent parsing and creates an IR.
-3. **IR** (`xtuml_go/model.py`) stores classes, attributes, operations, inheritance, states and transitions.
-4. **Semantic analysis** (`xtuml_go/semantic.py`) checks duplicate classes/members, parent references, inheritance cycles, identifiers, and state machine consistency.
-5. **Code generation** (`xtuml_go/codegen.py`) emits Go structs, constructors, method stubs, and state-machine transition scaffolding.
-6. **GUI** (`xtuml_go/gui.py`) supports loading/editing source, compiling, viewing diagnostics, and saving `.go`.
-
-## Supported class syntax
-
-```plantuml
-@startuml
-class Student {
-  +name: String
-  -age: Integer
-  +IsAdult(): Boolean
-  +ChangeName(newName: String): String
-}
-@enduml
-```
-
-- `+` public -> exported Go identifier
-- `-` private -> unexported Go identifier
-- `#` and `~` are currently treated as non-public
-- `class Child extends Parent { ... }` supports single-parent generalization using Go struct embedding when the parent is concrete
-- `abstract class Parent { ... }` models an abstract classifier as a Go interface; abstract classifiers in this subset may declare operations but not attributes
-- A concrete specialization of an abstract parent must provide matching operation signatures; Go interface implementation is implicit
-- Types: `String`, `Integer`, `Boolean`, `Float`, `Double`, `Long`, `Date`, `List<Type>`, `Type[]`, `Optional<Type>`, and custom Go type names
-
-## Supported generalization and specialization DSL
-
-Concrete parent/child model:
-
-```text
-class Person {
-  +name: String
-}
-class Student extends Person {
-  +studentId: String
-}
-```
-
-The generated `Student` struct embeds `Person`.
-
-Abstract parent with a concrete specialization:
-
-```text
-abstract class Payment {
-  +Pay(amount: Integer): Boolean
-}
-class CashPayment extends Payment {
-  +Pay(amount: Integer): Boolean
-}
-```
-
-The abstract classifier is generated as a Go interface. The concrete specialization must implement each declared operation with a matching parameter and return signature. This subset intentionally restricts abstract classes to operations only; attributes on an abstract class are rejected because Go interfaces do not contain data fields.
-
-## Supported association DSL
-
-Declare classes first, then use:
-
-```text
-association Student courses Course 0..*
-association Student advisor Teacher 0..1
-association Order invoice Invoice 1
-association Team members Member 1..*
-association Employee manager Employee 0..1
-```
-
-- `1` / `one` -> one target value (`Target`)
-- `0..1` / `optional` -> pointer to target (`*Target`)
-- `0..*` / `many` and `1..*` -> slice (`[]Target`)
-- `2..5` -> slice representation with the declared cardinality retained in IR; runtime bounds enforcement is not yet implemented
-- Self-association is supported through a relationship field targeting the same class
-
-This explicit DSL is used instead of attempting to parse every possible PlantUML association notation.
-
-## Supported state machine DSL
-
-Declare the owner class before the state machine:
-
-```text
-class Order {
-  +id: String
-}
-state_machine OrderLifecycle for Order {
-  initial Pending
-  state Pending
-  state Paid
-  transition Pending on Pay -> Paid action MarkPaid
-}
-```
-
-Generated Go contains state constants and a transition handler scaffold. **Important:** the current version does not persist runtime state or execute action bodies. It generates scaffolding and TODO comments, not complete behavioral semantics.
-
-## Example workflow
-1. Launch the GUI.
-2. Click **Load example** or **Open UML**.
-3. Edit the source model.
-4. Click **Compile**.
-5. Read errors/warnings in the diagnostics panel.
-6. Save generated code with **Save Go**.
-
-## Current limitations
-- This is a compiler for a documented subset, not a complete implementation of the xtUML standard.
-- It does not read native xtUML project databases/models or every PlantUML construct.
-- Generalization is single-parent only. Concrete parents use Go struct embedding; abstract parents use Go interfaces. Multiple inheritance, abstract attributes, and full UML substitutability rules are outside the current subset.
-- Associations support the explicit `association Source field Target cardinality` DSL; full PlantUML association syntax, inverse navigation, and runtime cardinality enforcement are not implemented.
-- State-machine transitions update stored runtime state; state-machine actions are still comments/TODOs and require user implementation.
-- Constructors use all declared attributes as arguments; defaults are not yet applied.
-- Generated code can require user-written action logic, custom type declarations, or further project-level integration.
-
-## Recommended future extensions
-- Generate persistent state fields and executable transition logic.
-- Add full association inverse navigation and runtime multiplicity enforcement.
-- Improve Go identifier collision checks and use `gofmt`.
-- Add source mapping / line diagnostics and compilation report export.
-- Add model-based tests for state transition coverage.
-
-## UI Theme
-
-The desktop interface uses the Color Hunt-inspired palette:
-- Deep Navy `#0C2C55` for the header and identity
-- Teal `#296374` for primary actions
-- Soft Cyan `#629FAF` for accents and status indicators
-- Warm Ivory `#EDEEDC` for the application background
-
-Compiler success, error, and save notifications use custom themed dialogs. The source editor remains dark and the generated Go panel remains light for contrast.
+def _edge_points(edge, node_map, self_index=0):
+    """Legacy straight-line endpoints; retained for callers outside the renderer."""
+    a=node_map.get(edge.source); b=node_map.get(edge.target)
+    if not a or not b: return None
+    if edge.source==edge.target:
+        return _self_loop_points(a,self_index)
+    ac=(a.x+a.w/2,a.y+a.h/2); bc=(b.x+b.w/2,b.y+b.h/2)
+    return [_rect_intersection(a,*bc),_rect_intersection(b,*ac)]
 
 
-## Phase 2 — Action Language subset
+def _segment_hits_rect(p1, p2, node, padding=10):
+    """True when an axis-aligned segment crosses a node other than its endpoints."""
+    x1,y1=p1; x2,y2=p2
+    left=node.x-padding; right=node.x+node.w+padding
+    top=node.y-padding; bottom=node.y+node.h+padding
+    if abs(y1-y2) < 1e-6:
+        return top < y1 < bottom and max(min(x1,x2),left) < min(max(x1,x2),right)
+    if abs(x1-x2) < 1e-6:
+        return left < x1 < right and max(min(y1,y2),top) < min(max(y1,y2),bottom)
+    return False
 
-The compiler now supports a deliberately limited textual Action Language syntax:
 
-```text
-class Order {
-    Price: Integer
-}
-action Calculate for Order returns Integer {
-    total = 10 * 2
-    if total > 100 then
-        result = total
-    else
-        result = 0
-    end
+def _polyline_length(points):
+    return sum(abs(points[i+1][0]-points[i][0])+abs(points[i+1][1]-points[i][1])
+               for i in range(len(points)-1))
+
+
+def _route_orthogonal(edge, node_map, obstacles=(), occupied=()):
+    """Route an edge on a visibility-style Manhattan grid.
+
+    Candidate channels are placed beside obstacle boundaries. Routes are scored
+    lexicographically by obstacle hits, crossings, collinear conflicts, length,
+    and bends. Edge direction is never reversed.
+    """
+    a=node_map.get(edge.source); b=node_map.get(edge.target)
+    if not a or not b or edge.source == edge.target:
+        return None
+
+    def ports(node, toward):
+        cx, cy = node.x + node.w/2, node.y + node.h/2
+        ranked = [
+            (node.x+node.w, cy, "R", abs(toward[0]-(node.x+node.w))),
+            (node.x, cy, "L", abs(toward[0]-node.x)),
+            (cx, node.y+node.h, "B", abs(toward[1]-(node.y+node.h))),
+            (cx, node.y, "T", abs(toward[1]-node.y)),
+        ]
+        return [(x,y,side) for x,y,side,_ in sorted(ranked,key=lambda p:p[3])]
+
+    ac=(a.x+a.w/2,a.y+a.h/2); bc=(b.x+b.w/2,b.y+b.h/2)
+    start_ports=ports(a,bc); end_ports=ports(b,ac)
+    pad=24
+    x_channels=set()
+    y_channels=set()
+    for n in obstacles:
+        if n.id in (a.id,b.id) or n.kind=="lane":
+            continue
+        x_channels.update((n.x-pad,n.x+n.w+pad))
+        y_channels.update((n.y-pad,n.y+n.h+pad))
+    # Also offer outer channels for layouts with dense/overlapping obstacles.
+    x_channels.update((min(a.x,b.x)-pad,max(a.x+a.w,b.x+b.w)+pad))
+    y_channels.update((min(a.y,b.y)-pad,max(a.y+a.h,b.y+b.h)+pad))
+    # Reserve offset channels around already-routed segments so later edges can
+    # pass around them instead of accepting a crossing as unavoidable.
+    for route in occupied:
+        for p1, p2 in zip(route, route[1:]):
+            if abs(p1[0]-p2[0]) < 1e-6:
+                x_channels.update((p1[0]-18, p1[0]+18))
+            elif abs(p1[1]-p2[1]) < 1e-6:
+                y_channels.update((p1[1]-18, p1[1]+18))
+
+    candidates=[]
+    for sx,sy,ss in start_ports:
+        for ex,ey,es in end_ports:
+            raw=[[(sx,sy),(ex,sy),(ex,ey)],
+                 [(sx,sy),(sx,ey),(ex,ey)]]
+            # H-V-H and V-H-V channels around each obstacle boundary.
+            raw.extend([[(sx,sy),(cx,sy),(cx,ey),(ex,ey)] for cx in x_channels])
+            raw.extend([[(sx,sy),(sx,cy),(ex,cy),(ex,ey)] for cy in y_channels])
+            # Prefer exiting/entering on the selected side.
+            for pts in raw:
+                if len(pts)<2: continue
+                first,second=pts[0],pts[1]
+                penultimate,last=pts[-2],pts[-1]
+                outward=((ss=="R" and second[0]>=first[0]) or
+                         (ss=="L" and second[0]<=first[0]) or
+                         (ss=="B" and second[1]>=first[1]) or
+                         (ss=="T" and second[1]<=first[1]))
+                inward=((es=="R" and penultimate[0]>=last[0]) or
+                        (es=="L" and penultimate[0]<=last[0]) or
+                        (es=="B" and penultimate[1]>=last[1]) or
+                        (es=="T" and penultimate[1]<=last[1]))
+                if not outward or not inward: continue
+                compact=[]
+                for point in pts:
+                    if not compact or point!=compact[-1]: compact.append(point)
+                i=1
+                while i<len(compact)-1:
+                    p0,p1,p2=compact[i-1:i+2]
+                    if ((abs(p0[0]-p1[0])<1e-6 and abs(p1[0]-p2[0])<1e-6) or
+                        (abs(p0[1]-p1[1])<1e-6 and abs(p1[1]-p2[1])<1e-6)):
+                        compact.pop(i)
+                    else: i+=1
+                segments=list(zip(compact,compact[1:]))
+                collisions=sum(1 for p1,p2 in segments for n in obstacles
+                               if n.id not in (a.id,b.id) and n.kind!="lane"
+                               and _segment_hits_rect(p1,p2,n,padding=3))
+                crossings=0
+                overlaps=0
+                for p1,p2 in segments:
+                    for route in occupied:
+                        for q1,q2 in zip(route,route[1:]):
+                            if abs(p1[1]-p2[1])<1e-6 and abs(q1[0]-q2[0])<1e-6:
+                                crossings += int(min(p1[0],p2[0])<q1[0]<max(p1[0],p2[0]) and
+                                                 min(q1[1],q2[1])<p1[1]<max(q1[1],q2[1]))
+                            elif abs(p1[0]-p2[0])<1e-6 and abs(q1[1]-q2[1])<1e-6:
+                                crossings += int(min(q1[0],q2[0])<p1[0]<max(q1[0],q2[0]) and
+                                                 min(p1[1],p2[1])<q1[1]<max(p1[1],p2[1]))
+                            if abs(p1[1]-p2[1])<1e-6 and abs(q1[1]-q2[1])<1e-6 and abs(p1[1]-q1[1])<1e-6:
+                                overlaps += int(max(min(p1[0],p2[0]),min(q1[0],q2[0])) <
+                                                 min(max(p1[0],p2[0]),max(q1[0],q2[0])))
+                            if abs(p1[0]-p2[0])<1e-6 and abs(q1[0]-q2[0])<1e-6 and abs(p1[0]-q1[0])<1e-6:
+                                overlaps += int(max(min(p1[1],p2[1]),min(q1[1],q2[1])) <
+                                                 min(max(p1[1],p2[1]),max(q1[1],q2[1])))
+                length=_polyline_length(compact)
+                bends=max(0,len(compact)-2)
+                score=(collisions*1_000_000 + crossings*25_000 +
+                       overlaps*8_000 + length + bends*45)
+                candidates.append((score,compact))
+    return min(candidates,key=lambda item:item[0])[1] if candidates else None
+
+def _scene_routes(scene):
+    """Return deterministic orthogonal routes keyed by edge index."""
+    node_map={n.id:n for n in scene.nodes}
+    obstacles=[n for n in scene.nodes if n.kind not in ('lane',)]
+    occupied=[]; routes={}
+    # Short local edges first reserve clean corridors before long cross-lane calls.
+    ordered=sorted(enumerate(scene.edges), key=lambda pair: (
+        pair[1].kind == 'invocation',
+        0 if pair[1].kind in ('flow','merge','branch_true','branch_false','loop_back') else 1,
+        _polyline_length(_edge_points(pair[1],node_map) or [(0,0),(0,0)])))
+    for index,edge in ordered:
+        if edge.source==edge.target:
+            continue
+        points=_route_orthogonal(edge,node_map,obstacles,occupied)
+        if points:
+            routes[index]=points; occupied.append(points)
+    return routes
+
+class OrthogonalRoutingEngine:
+    """Deterministic Manhattan router shared by every diagram layout."""
+    def route_scene(self, scene: Scene) -> dict[int, list[tuple[float, float]]]:
+        return _scene_routes(scene)
+
+    def route_edge(self, edge: Edge, nodes: dict[str, Node], obstacles=(), occupied=()):
+        return _route_orthogonal(edge, nodes, obstacles, occupied)
+
+
+def edge_label_positions(scene: Scene, routes=None):
+    """Place relationship labels beside route segments without covering nodes.
+
+    The returned mapping uses edge indices so Tk, SVG, and PNG share identical
+    label geometry.
+    """
+    routes = routes or _scene_routes(scene)
+    node_map = {n.id:n for n in scene.nodes}
+    placed = []
+    result = {}
+    for index, edge in enumerate(scene.edges):
+        if not edge.label or edge.kind == "invocation" or edge.source == edge.target:
+            continue
+        points = routes.get(index)
+        if not points:
+            continue
+        segments = list(zip(points, points[1:]))
+        candidates = []
+        for p1, p2 in segments:
+            length = abs(p2[0]-p1[0]) + abs(p2[1]-p1[1])
+            if length < 30:
+                continue
+            horizontal = abs(p1[1]-p2[1]) < 1e-6
+            mx, my = (p1[0]+p2[0])/2, (p1[1]+p2[1])/2
+            offsets = [(0,-13),(0,13)] if horizontal else [(-14,0),(14,0)]
+            for ox, oy in offsets:
+                x,y=mx+ox,my+oy
+                width=max(34,min(220,len(edge.label)*6.2+10))
+                box=(x-width/2,y-9,x+width/2,y+9)
+                node_hits=sum(1 for n in scene.nodes if n.id not in (edge.source,edge.target)
+                              and n.kind!="lane" and
+                              box[0] < n.x+n.w and box[2] > n.x and
+                              box[1] < n.y+n.h and box[3] > n.y)
+                label_hits=sum(1 for other in placed if
+                               box[0] < other[0]+other[2]/2 and box[2] > other[0]-other[2]/2 and
+                               box[1] < other[1]+9 and box[3] > other[1]-9)
+                # Prefer a longer horizontal segment, then a clear label region.
+                score=node_hits*100000 + label_hits*25000 - min(length,500)*0.1
+                candidates.append((score,x,y,width))
+        if candidates:
+            _,x,y,width=min(candidates,key=lambda item:item[0])
+            result[index]=(x,y,width)
+            placed.append((x,y,width))
     return result
-}
-```
-
-Supported statements: assignment, `if/then/else/end`, `while/do/end`, and `return`.
-Expressions are emitted as Go expressions with `and`/`or` mapped to `&&`/`||`.
-This is an educational subset, not full xtUML Action Language conformance. The current subset treats assigned names as local variables; it does not yet resolve model attributes, object references, events, or operation calls.
-
-## Phase 2B — State machine enhancement
-
-The supported subset now includes:
-
-- Transition guards using `guard <expression>` before `->`.
-- State entry and exit actions using `entry action Name` and `exit action Name` on a state declaration.
-- Resolution of entry/exit action blocks against the owning class. These actions must be defined as zero-argument, void Action Language blocks.
-- Invocation of a declared transition action, source-state exit action, and target-state entry action during event handling.
-- Class attributes referenced by guards and assigned by actions are emitted as `self.Field` references.
-
-Example:
-
-```text
-class Order {\n    +Price: Integer\n}\naction MarkPaid for Order {\n    Price = 0\n}\nstate_machine OrderLifecycle for Order {\n    initial Pending\n    state Pending exit action MarkPaid\n    state Paid entry action MarkPaid\n    transition Pending on Pay guard Price > 0 -> Paid action MarkPaid\n}
-```
-
-An unresolved transition action is retained as a TODO with a compiler warning for backward compatibility. An unresolved entry/exit action is an error. This remains a documented subset, not full xtUML Action Language conformance.
-
-
-## Diagram visualization (Phase 3B)
-
-The diagram preview is generated from the parsed model (IR), not from generated Go text.
-
-- **Class Diagram** renders every class, its attributes and operations, generalization, associations, and multiplicity labels.
-- **Behavioral Diagram** combines every state machine and every Action Language block in one shared canvas. State machines are shown on the left and action control-flow graphs on the right.
-- Transition actions and state entry/exit actions are connected to their corresponding Action Flow start nodes with labeled orange dashed connectors.
-- The action-flow visual subset displays start/end, assignment, decision, else/merge, loop, and return nodes. Nested statements are included in the scene.
-- **Hybrid layout** starts with automatic positions and permits manual drag-and-drop. The current node positions can be saved to and loaded from JSON. Auto Layout resets the active diagram to generated positions.
-- **Export Active** exports the selected diagram to PNG or SVG. **Export All** exports all three diagram types in both formats to a selected folder.
-- PNG export uses Pillow. Install it with `python -m pip install Pillow`. SVG export uses the Python standard library.
-
-The visualizer is an editable diagram preview, not a full UML authoring environment. The Behavioral Diagram integrates the state and action views and links declared transition/entry/exit actions to their action-flow nodes. Connectors use simplified routing; advanced orthogonal routing, full xtUML Action Language semantics, and graphical editing of model source are not implemented. Position layouts are stored separately from source models.
-
-## Phase 3B verification
-
-Run the test suite from the project root:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-The Phase 3B test suite covers multi-state-machine rendering, multi-action rendering, manual-position restoration, and PNG/SVG export.
-
-
-## Phase 3C — Visualization Refinement
-
-Phase 3C refines only `xtuml_go/visualizer.py` and visualization tests/documentation.
-The parser, semantic validator, compiler orchestration, and Go code generator are not
-changed in this phase.
-
-### Visualization improvements
-- Class self-associations are drawn as distinct self-loop connectors with role and multiplicity labels.
-- State transitions use clipped edge endpoints and visible arrowheads; transition labels are placed above state boxes.
-- Action diagrams are rendered as control-flow graphs:
-  - IF has explicit TRUE/FALSE paths and a MERGE node.
-  - WHILE has a TRUE path into the body, a BACK edge to the condition, and a FALSE path to LOOP EXIT.
-  - Sequential statements continue after MERGE/LOOP EXIT.
-- PNG and SVG export use the same scene geometry and include arrowheads, self-loops, and class headers.
-- Existing manual node positions remain keyed by stable node IDs where possible.
-
-### Phase 3C tests
-Run:
-
-```powershell
-python -m unittest discover -s tests -v
-python run_acceptance_tests.py
-```
-
-The Phase 3C suite adds assertions for self-association loops, IF/ELSE branches,
-WHILE back-edges, and state transition source/target direction.

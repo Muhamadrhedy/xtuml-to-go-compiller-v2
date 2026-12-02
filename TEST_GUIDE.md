@@ -54,3 +54,14 @@ File `negative_*.xtuml` sengaja berisi model tidak valid. Compile harus gagal de
 - Rentang seperti `2..5` saat ini direpresentasikan sebagai slice Go; compiler belum membuat pemeriksaan runtime yang memaksa jumlah elemen selalu berada antara 2 dan 5.
 - Generalisasi dan spesialisasi diuji pada subset yang didukung: abstract parent mendeklarasikan operasi, concrete child mengimplementasikannya.
 - Ini adalah pengujian terhadap subset xtUML yang diimplementasikan project, bukan seluruh fitur UML/xtUML.
+
+## V11 visualization regression checks
+
+Run:
+
+```bash
+python -m unittest discover -s tests -v
+python run_acceptance_tests.py
+```
+
+The visualizer tests also verify that class and behavioral scene connectors are orthogonal (horizontal/vertical segments), that invocation cards retain source context, and that PNG/SVG exports are generated.

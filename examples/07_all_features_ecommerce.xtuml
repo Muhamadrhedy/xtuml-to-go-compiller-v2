@@ -1,0 +1,368 @@
+@startuml
+package ecommerce_fulfillment
+
+// ============================================================
+// 1. CLASS MODEL: abstract class, inheritance, visibility,
+//    attributes, defaults, operations, parameters and return types
+// ============================================================
+
+abstract class Account {
+    +GetID(): String
+    +IsActive(): Boolean
+}
+
+class Customer extends Account {
+    #id: String
+    #createdAt: String
+    +name: String
+    +email: String
+    -passwordHash: String
+    ~loyaltyPoints: Integer = 0
+    +Register(source: String): Boolean
+    +PlaceOrder(cartId: String, addressId: String): Order
+    +GetOrders(): List<Order>
+    +GetOptionalPhone(): Optional<String>
+    +GetTags(): String[]
+    +GetID(): String
+    +IsActive(): Boolean
+}
+
+class Administrator extends Account {
+    #id: String
+    #createdAt: String
+    +employeeCode: String
+    +role: String
+    +GetID(): String
+    +IsActive(): Boolean
+    +SuspendCustomer(customerId: String): Boolean
+}
+
+class Address {
+    +addressId: String
+    +recipient: String
+    +street: String
+    +city: String
+    +postalCode: String
+}
+
+class ShoppingCart {
+    +cartId: String
+    +createdAt: String
+    +CalculateSubtotal(): Integer
+    +CountItems(): Integer
+}
+
+class CartItem {
+    +quantity: Integer
+    +unitPrice: Integer
+    +GetLineTotal(): Integer
+}
+
+class Product {
+    +productId: String
+    +sku: String
+    +name: String
+    +price: Integer
+    +stock: Integer
+    +IsAvailable(): Boolean
+}
+
+class ProductCategory {
+    +categoryId: String
+    +categoryName: String
+}
+
+class Order {
+    +orderId: String
+    +orderNumber: String
+    +total: Integer
+    +status: String
+    +createdAt: String
+    +CalculateTotal(): Integer
+    +CanBeCancelled(): Boolean
+}
+
+class OrderLine {
+    +quantity: Integer
+    +unitPrice: Integer
+    +CalculateLineTotal(): Integer
+}
+
+class Payment {
+    +paymentId: String
+    +amount: Integer
+    +provider: String
+    +status: String
+    +Verify(): Boolean
+}
+
+class Shipment {
+    +shipmentId: String
+    +trackingNumber: String
+    +courier: String
+    +shippingCost: Integer
+}
+
+class Warehouse {
+    +warehouseId: String
+    +warehouseName: String
+    +location: String
+}
+
+class InventoryMovement {
+    +movementId: String
+    +movementType: String
+    +quantity: Integer
+    +recordedAt: String
+}
+
+class Coupon {
+    +couponCode: String
+    +discountValue: Integer
+    +minimumPurchase: Integer
+    +IsEligible(orderTotal: Integer): Boolean
+}
+
+class Review {
+    +reviewId: String
+    +rating: Integer
+    +comment: String
+}
+
+class Notification {
+    +notificationId: String
+    +message: String
+    +isRead: Boolean
+}
+
+// ============================================================
+// 2. RELATIONSHIPS: all multiplicity forms, inheritance,
+//    self association, optional and bounded cardinality
+// ============================================================
+
+association Customer addresses Address 1..*
+association Customer carts ShoppingCart 0..*
+association Customer orders Order 0..*
+association Customer reviews Review 0..*
+association Customer notifications Notification 0..*
+association Customer referredCustomers Customer 0..*
+association ShoppingCart items CartItem 0..*
+association CartItem product Product 1
+association Product category ProductCategory 1
+association Order lines OrderLine 1..*
+association Order payments Payment 0..*
+association Order shipment Shipment 0..1
+association Order coupon Coupon 0..1
+association Warehouse movements InventoryMovement 0..*
+association InventoryMovement product Product 1
+association Administrator managedOrders Order 0..*
+association ProductCategory subcategories ProductCategory 0..*
+association Warehouse supervisors Administrator 1
+association Customer primaryAddress Address optional
+association Product featuredReviews Review many
+association Warehouse emergencyContacts Administrator 2..4
+
+// ============================================================
+// 3. STATE MACHINE: initial, states, entry/exit actions,
+//    event transitions, guards and transition actions
+// ============================================================
+
+state_machine OrderLifecycle for Order {
+    initial Draft
+    state Draft entry action OnDraft exit action LeavingDraft
+    state WaitingForPayment entry action OnWaitingForPayment
+    state Paid entry action OnPaid exit action LeavingPaid
+    state Processing entry action OnProcessing
+    state Packed
+    state Shipped entry action OnShipped
+    state Delivered entry action OnDelivered
+    state Cancelled entry action OnCancelled
+    state Refunded entry action OnRefunded
+    transition Draft on Submit guard total > 0 -> WaitingForPayment action SubmitOrder
+    transition Draft on CancelDraft -> Cancelled action CancelOrder
+    transition WaitingForPayment on PaymentSuccess -> Paid action ConfirmPayment
+    transition WaitingForPayment on PaymentExpired -> Cancelled action CancelOrder
+    transition Paid on StartFulfillment -> Processing action BeginProcessing
+    transition Processing on PackOrder -> Packed action MarkPacked
+    transition Packed on HandoverToCourier -> Shipped action CreateShipment
+    transition Shipped on ConfirmDelivery -> Delivered action CompleteDelivery
+    transition Paid on RequestRefund -> Refunded action ProcessRefund
+    transition Processing on CancelByAdmin -> Cancelled action CancelOrder
+}
+
+// A second machine ensures state machine support is not tied to one class.
+state_machine PaymentLifecycle for Payment {
+    initial Unpaid
+    state Unpaid entry action OnUnpaid
+    state PendingVerification
+    state Successful entry action OnPaymentSuccessful
+    state Failed entry action OnPaymentFailed
+    state Reversed
+    transition Unpaid on Pay -> PendingVerification action StartPayment
+    transition PendingVerification on ValidCallback guard amount > 0 -> Successful action VerifyPayment
+    transition PendingVerification on InvalidCallback -> Failed action RejectPayment
+    transition Successful on Chargeback -> Reversed action ReversePayment
+}
+
+// ============================================================
+// 4. ACTION LANGUAGE: assignment, arithmetic, nested IF/ELSE,
+//    WHILE, return, state entry/exit and transition invocations
+// ============================================================
+
+action OnDraft for Order {
+    total = 0
+}
+
+action LeavingDraft for Order {
+    total = total
+}
+
+action OnWaitingForPayment for Order {
+    status = 1
+}
+
+action OnPaid for Order {
+    status = 2
+}
+
+action LeavingPaid for Order {
+    status = status
+}
+
+action OnProcessing for Order {
+    status = 3
+}
+
+action OnShipped for Order {
+    status = 4
+}
+
+action OnDelivered for Order {
+    status = 5
+}
+
+action OnCancelled for Order {
+    status = 6
+}
+
+action OnRefunded for Order {
+    status = 7
+}
+
+action SubmitOrder for Order {
+    total = total + 1
+}
+
+action CancelOrder for Order {
+    status = 6
+}
+
+action ConfirmPayment for Order {
+    status = 2
+}
+
+action BeginProcessing for Order {
+    status = 3
+}
+
+action MarkPacked for Order {
+    status = 4
+}
+
+action CreateShipment for Order {
+    status = 5
+}
+
+action CompleteDelivery for Order {
+    status = 6
+}
+
+action ProcessRefund for Order {
+    status = 7
+}
+
+// Arithmetic, nested conditionals, loop, and return.
+action CalculateDiscountedTotal for Order returns Integer {
+    discount = 0
+    if total >= 100000 then
+        discount = 10000
+        if total >= 500000 then
+            discount = 50000
+        else
+            discount = 10000
+        end
+    else
+        discount = 0
+    end
+
+    finalTotal = total - discount
+    counter = 0
+    while counter < 3 do
+        counter = counter + 1
+    end
+    return finalTotal
+}
+
+action CalculateLineTotal for OrderLine returns Integer {
+    result = quantity * unitPrice
+    if quantity > 10 then
+        result = result - 1000
+    else
+        result = result
+    end
+    return result
+}
+
+action CheckStockForCart for Product returns Boolean {
+    canFulfill = 0
+    if stock > 0 then
+        canFulfill = 1
+    else
+        canFulfill = 0
+    end
+    index = 0
+    while index < stock do
+        index = index + 1
+    end
+    return canFulfill
+}
+
+// Payment state actions and event handlers.
+action OnUnpaid for Payment {
+    status = 0
+}
+
+action OnPaymentSuccessful for Payment {
+    status = 1
+}
+
+action OnPaymentFailed for Payment {
+    status = 2
+}
+
+action StartPayment for Payment {
+    status = 3
+}
+
+action VerifyPayment for Payment {
+    status = 1
+}
+
+action RejectPayment for Payment {
+    status = 2
+}
+
+action ReversePayment for Payment {
+    status = 4
+}
+
+action CalculatePaymentFee for Payment returns Integer {
+    fee = amount / 100
+    if amount > 1000000 then
+        fee = fee + 2500
+    else
+        fee = fee + 1000
+    end
+    return fee
+}
+@enduml

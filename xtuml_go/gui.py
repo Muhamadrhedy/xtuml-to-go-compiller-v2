@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 from .compiler import compile_source, CompileError
 from .parser import parse
-from .visualizer import build_scene, draw_scene, export_scene, behavioral_action_offset
+from .visualizer import build_scene, build_behavioral_scene, draw_scene, export_scene
 
 # Color Hunt palette
 NAVY = "#0C2C55"
@@ -253,6 +253,8 @@ class CompilerApp(tk.Tk):
         ttk.Button(preview_tools, text="+", width=3,
                    command=lambda: self.zoom_diagram(1.25)).pack(side="left", padx=2)
         ttk.Button(preview_tools, text="100%", command=self.reset_zoom).pack(side="left", padx=2)
+        ttk.Button(preview_tools, text="Fit", command=self.fit_diagram).pack(side="left", padx=(5, 2))
+        ttk.Button(preview_tools, text="Center", command=self.center_diagram).pack(side="left", padx=2)
 
         self.diagram_tabs = ttk.Notebook(preview_tab)
         self.diagram_tabs.pack(fill="both", expand=True)
@@ -260,6 +262,7 @@ class CompilerApp(tk.Tk):
         self.diagram_scenes = {}
         self.diagram_positions = {"class": {}, "behavioral": {}}
         self.diagram_zoom = {"class": 1.0, "behavioral": 1.0}
+        self._canvas_base_fonts = {"class": {}, "behavioral": {}}
         self._drag_data = {}
         for key, label in (("class", "Class Diagram"), ("behavioral", "Behavioral Diagram")):
             tab = tk.Frame(self.diagram_tabs, bg="#F8FAF8")
@@ -374,8 +377,8 @@ class CompilerApp(tk.Tk):
         self.output.delete("1.0", "end")
         self.output.insert("1.0", result.output)
         self.output.configure(state="disabled")
-        # Build every diagram from the same parsed IR; retain positions across recompiles.
-        model = parse(self.source.get("1.0", "end-1c"))
+        # Reuse the IR produced by compile_source; avoid parsing the editor twice.
+        model = result.model if result.model is not None else parse(self.source.get("1.0", "end-1c"))
         self.current_model = model
         self._refresh_diagrams()
         logs = [f"SUCCESS — {result.class_count} class(es) translated and diagrams refreshed."]
@@ -392,69 +395,117 @@ class CompilerApp(tk.Tk):
         if not hasattr(self, "current_model"):
             return
         for key in ("class", "behavioral"):
-            scene = build_scene(key, self.current_model, self.diagram_positions[key])
+            if key == "behavioral":
+                scene = build_behavioral_scene(self.current_model, self.diagram_positions[key])
+            else:
+                scene = build_scene(key, self.current_model, self.diagram_positions[key])
             self.diagram_scenes[key] = scene
             canvas = self.diagram_canvases[key]
             draw_scene(canvas, scene)
+            self._canvas_base_fonts[key] = {
+                item: canvas.itemcget(item, "font")
+                for item in canvas.find_all() if canvas.type(item) == "text"
+            }
             self._apply_canvas_zoom(key)
 
     def _apply_canvas_zoom(self, key):
-        """Scale diagram geometry and text from a freshly rendered 100% scene."""
-        canvas = self.diagram_canvases[key]
+        """Apply the saved zoom to a freshly drawn 100% scene."""
         zoom = self.diagram_zoom[key]
-        if abs(zoom - 1.0) < 1e-9:
-            return
+        if abs(zoom - 1.0) > 1e-9:
+            self._scale_canvas_by(key, zoom, target_zoom=zoom)
 
-        # Scale coordinates/shapes first. Canvas.scale affects text positions,
-        # but Tkinter does not scale glyph sizes automatically.
-        canvas.scale("all", 0, 0, zoom, zoom)
+    def _scale_canvas_by(self, key, factor, target_zoom=None):
+        """Scale existing Canvas items without rebuilding scenes or rerouting edges."""
+        if abs(factor - 1.0) < 1e-9:
+            return
+        canvas = self.diagram_canvases[key]
+        target_zoom = target_zoom if target_zoom is not None else self.diagram_zoom[key] * factor
+        base_fonts = self._canvas_base_fonts.get(key, {})
+        canvas.scale("all", 0, 0, factor, factor)
         for item in canvas.find_all():
             if canvas.type(item) != "text":
                 continue
             try:
-                font_spec = canvas.itemcget(item, "font")
+                font_spec = base_fonts.get(item, canvas.itemcget(item, "font"))
                 font_parts = canvas.tk.splitlist(font_spec)
                 if len(font_parts) < 2:
                     continue
-                # Tk font tuple: (family, size, ...). Keep family/style intact.
                 size = int(font_parts[1])
-                scaled_size = max(1, round(abs(size) * zoom))
+                scaled_size = max(1, round(abs(size) * target_zoom))
                 if size < 0:
                     scaled_size = -scaled_size
-                new_font = (font_parts[0], scaled_size, *font_parts[2:])
-                canvas.itemconfigure(item, font=new_font)
+                canvas.itemconfigure(item, font=(font_parts[0], scaled_size, *font_parts[2:]))
             except (tk.TclError, ValueError, TypeError, IndexError):
-                # Some platform-specific font descriptions are not tuples.
                 continue
-
         bounds = canvas.bbox("all")
         if bounds:
-            canvas.configure(scrollregion=(0, 0, max(900, bounds[2] + 100),
-                                            max(500, bounds[3] + 100)))
+            pad = 100
+            canvas.configure(scrollregion=(min(0, bounds[0]-pad), min(0, bounds[1]-pad),
+                                           max(900, bounds[2]+pad), max(500, bounds[3]+pad)))
+
+    def _set_zoom(self, key, target):
+        target = min(2.5, max(0.4, target))
+        old = self.diagram_zoom[key]
+        if abs(target-old) < 1e-9:
+            return
+        self._scale_canvas_by(key, target/old, target_zoom=target)
+        self.diagram_zoom[key] = target
+        self.zoom_label.set(f"{round(target * 100)}%")
 
     def zoom_diagram(self, factor):
         key = self._active_diagram_key()
-        self.diagram_zoom[key] = min(2.5, max(0.4, self.diagram_zoom[key] * factor))
-        self.zoom_label.set(f"{round(self.diagram_zoom[key] * 100)}%")
-        self._refresh_diagrams()
+        self._set_zoom(key, self.diagram_zoom[key] * factor)
 
     def reset_zoom(self):
+        self._set_zoom(self._active_diagram_key(), 1.0)
+
+    def fit_diagram(self):
+        """Fit the active scene into the visible canvas without changing node positions."""
         key = self._active_diagram_key()
-        self.diagram_zoom[key] = 1.0
-        self.zoom_label.set("100%")
-        self._refresh_diagrams()
+        canvas = self.diagram_canvases[key]
+        scene = self.diagram_scenes.get(key)
+        if not scene or not scene.nodes:
+            return
+        canvas.update_idletasks()
+        bounds = canvas.bbox("all")
+        if not bounds:
+            return
+        content_w = max(1, bounds[2] - bounds[0])
+        content_h = max(1, bounds[3] - bounds[1])
+        view_w = max(1, canvas.winfo_width() - 36)
+        view_h = max(1, canvas.winfo_height() - 36)
+        fit = min(view_w / content_w, view_h / content_h)
+        self._set_zoom(key, min(2.0, max(0.4, fit * self.diagram_zoom[key])))
+        self.after_idle(lambda k=key: self._center_canvas_content(k))
+
+    def _center_canvas_content(self, key):
+        canvas = self.diagram_canvases[key]
+        bounds = canvas.bbox("all")
+        if not bounds:
+            return
+        canvas.update_idletasks()
+        region = canvas.cget("scrollregion")
+        try:
+            rx1, ry1, rx2, ry2 = map(float, canvas.tk.splitlist(region))
+        except (TypeError, ValueError, tk.TclError):
+            rx1, ry1, rx2, ry2 = 0, 0, bounds[2], bounds[3]
+        view_w, view_h = max(1, canvas.winfo_width()), max(1, canvas.winfo_height())
+        target_x = max(0, (bounds[0] + bounds[2] - view_w) / 2)
+        target_y = max(0, (bounds[1] + bounds[3] - view_h) / 2)
+        total_w, total_h = max(1, rx2-rx1), max(1, ry2-ry1)
+        canvas.xview_moveto(min(1, target_x / total_w))
+        canvas.yview_moveto(min(1, target_y / total_h))
+
+    def center_diagram(self):
+        self.after_idle(lambda: self._center_canvas_content(self._active_diagram_key()))
 
     def _wheel_zoom(self, event, key):
         factor = 1.15 if event.delta > 0 else 1 / 1.15
-        self.diagram_zoom[key] = min(2.5, max(0.4, self.diagram_zoom[key] * factor))
-        self.zoom_label.set(f"{round(self.diagram_zoom[key] * 100)}%")
-        self._refresh_diagrams()
+        self._set_zoom(key, self.diagram_zoom[key] * factor)
         return "break"
 
     def _wheel_zoom_linux(self, event, key, factor):
-        self.diagram_zoom[key] = min(2.5, max(0.4, self.diagram_zoom[key] * factor))
-        self.zoom_label.set(f"{round(self.diagram_zoom[key] * 100)}%")
-        self._refresh_diagrams()
+        self._set_zoom(key, self.diagram_zoom[key] * factor)
         return "break"
 
     def _active_diagram_key(self):
@@ -477,21 +528,64 @@ class CompilerApp(tk.Tk):
         scene = self.diagram_scenes.get(key)
         node = next((n for n in scene.nodes if n.id == node_id), None) if scene else None
         if node:
-            self._drag_data[key] = {"id": node_id, "x": canvas.canvasx(event.x), "y": canvas.canvasy(event.y),
-                                    "node_x": node.x, "node_y": node.y}
+            incident = []
+            for edge_index, edge in enumerate(scene.edges):
+                if edge.source == node_id or edge.target == node_id:
+                    incident.append({
+                        "index": edge_index,
+                        "source": edge.source == node_id,
+                        "target": edge.target == node_id,
+                        "self_loop": edge.source == edge.target == node_id,
+                    })
+            self._drag_data[key] = {
+                "id": node_id, "x": canvas.canvasx(event.x), "y": canvas.canvasy(event.y),
+                "node_x": node.x, "node_y": node.y, "incident": incident,
+            }
 
     def _drag_move(self, event, key):
         data = self._drag_data.get(key)
         if not data:
             return
         canvas = self.diagram_canvases[key]
-        dx = canvas.canvasx(event.x) - data["x"]
-        dy = canvas.canvasy(event.y) - data["y"]
-        self.diagram_positions[key][data["id"]] = (data["node_x"] + dx, data["node_y"] + dy)
-        self._refresh_diagrams()
+        cx, cy = canvas.canvasx(event.x), canvas.canvasy(event.y)
+        dx, dy = cx-data["x"], cy-data["y"]
+        data["x"], data["y"] = cx, cy
+        zoom = max(0.01, self.diagram_zoom[key])
+        canvas.move(f"node:{data['id']}", dx, dy)
+        scene = self.diagram_scenes.get(key)
+        node = next((n for n in scene.nodes if n.id == data["id"]), None) if scene else None
+        if node:
+            node.x += dx/zoom
+            node.y += dy/zoom
+            self.diagram_positions[key][data["id"]] = (node.x, node.y)
+
+        # Keep incident connectors visible and attached while the node moves.
+        # Only the endpoint belonging to the dragged node is updated; full
+        # obstacle-aware rerouting is still performed once on mouse release.
+        for item in data.get("incident", ()):
+            edge_tag = f"edge:{item['index']}"
+            line_ids = canvas.find_withtag(edge_tag)
+            for line_id in line_ids:
+                coords = list(canvas.coords(line_id))
+                if len(coords) < 4:
+                    continue
+                if item["self_loop"]:
+                    canvas.move(line_id, dx, dy)
+                    continue
+                if item["source"]:
+                    coords[0] += dx
+                    coords[1] += dy
+                if item["target"]:
+                    coords[-2] += dx
+                    coords[-1] += dy
+                canvas.coords(line_id, *coords)
+            # Move edge labels part-way so they remain visually associated.
+            canvas.move(f"edge-label:{item['index']}", dx * 0.5, dy * 0.5)
 
     def _drag_end(self, event, key):
-        self._drag_data.pop(key, None)
+        had_drag = self._drag_data.pop(key, None)
+        if had_drag:
+            self._refresh_diagrams()
 
     def auto_layout(self):
         key = self._active_diagram_key()
@@ -518,32 +612,17 @@ class CompilerApp(tk.Tk):
         try:
             with open(path, encoding="utf-8") as f:
                 payload = json.load(f)
-            # Accept both the current integrated layout and legacy layouts
-            # saved when State and Action were separate tabs.
-            class_values = payload.get("class", {})
-            if isinstance(class_values, dict):
-                self.diagram_positions["class"] = {
-                    str(nid): (float(pos[0]), float(pos[1]))
-                    for nid, pos in class_values.items()
-                    if isinstance(pos, list) and len(pos) == 2
-                }
-            behavioral_values = payload.get("behavioral", {})
-            if not isinstance(behavioral_values, dict):
-                behavioral_values = {}
-            for legacy_key in ("state", "action"):
-                legacy_values = payload.get(legacy_key, {})
-                if isinstance(legacy_values, dict):
-                    for nid, pos in legacy_values.items():
-                        if isinstance(pos, list) and len(pos) == 2:
-                            # Legacy Action tab coordinates are shifted into
-                            # the right-hand Action Flow column.
-                            x = float(pos[0]) + (behavioral_action_offset(self.current_model) if legacy_key == "action" and hasattr(self, "current_model") else 0)
-                            behavioral_values[str(nid)] = [x, float(pos[1])]
-            self.diagram_positions["behavioral"] = {
-                str(nid): (float(pos[0]), float(pos[1]))
-                for nid, pos in behavioral_values.items()
-                if isinstance(pos, list) and len(pos) == 2
-            }
+            # Accept legacy layouts that stored state/action positions separately.
+            for key in ("class", "behavioral"):
+                values = payload.get(key, {})
+                if key == "behavioral" and not values:
+                    values = {**payload.get("state", {}), **payload.get("action", {})}
+                if isinstance(values, dict):
+                    self.diagram_positions[key] = {
+                        str(nid): (float(pos[0]), float(pos[1]))
+                        for nid, pos in values.items()
+                        if isinstance(pos, list) and len(pos) == 2
+                    }
             self._refresh_diagrams()
             self.status.set(f"Diagram positions loaded: {os.path.basename(path)}")
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:

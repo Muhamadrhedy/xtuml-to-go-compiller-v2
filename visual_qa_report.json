@@ -1,0 +1,490 @@
+{
+  "positive_examples": {
+    "01_full_feature_model.xtuml": {
+      "classes": 10,
+      "diagrams": {
+        "class": {
+          "node_count": 10,
+          "edge_count": 10,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 72.0,
+          "node_occupancy": 0.2535527671246478,
+          "bounds_width": 1284.0,
+          "bounds_height": 1004
+        },
+        "state": {
+          "node_count": 4,
+          "edge_count": 4,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 100.0,
+          "node_occupancy": 0.3708791208791209,
+          "bounds_width": 980,
+          "bounds_height": 260
+        },
+        "action": {
+          "node_count": 29,
+          "edge_count": 25,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 35.0,
+          "node_occupancy": 0.14710518773287476,
+          "bounds_width": 720,
+          "bounds_height": 3489
+        },
+        "behavioral": {
+          "node_count": 40,
+          "edge_count": 39,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0.0,
+          "node_occupancy": 0.08696052529697618,
+          "bounds_width": 2108.4,
+          "bounds_height": 1699.8400000000001
+        }
+      },
+      "behavioral_source_edges": 29
+    },
+    "02_class_relationships.xtuml": {
+      "classes": 5,
+      "diagrams": {
+        "class": {
+          "node_count": 5,
+          "edge_count": 4,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 72.0,
+          "node_occupancy": 0.3171979535615899,
+          "bounds_width": 924.0,
+          "bounds_height": 495
+        },
+        "state": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "action": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "behavioral": {
+          "node_count": 2,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0.0,
+          "bounds_width": 2030,
+          "bounds_height": 48
+        }
+      },
+      "behavioral_source_edges": 0
+    },
+    "03_state_machine.xtuml": {
+      "classes": 1,
+      "diagrams": {
+        "class": {
+          "node_count": 1,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 1.0,
+          "bounds_width": 260,
+          "bounds_height": 104
+        },
+        "state": {
+          "node_count": 4,
+          "edge_count": 4,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 100.0,
+          "node_occupancy": 0.3708791208791209,
+          "bounds_width": 980,
+          "bounds_height": 260
+        },
+        "action": {
+          "node_count": 9,
+          "edge_count": 6,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 39.0,
+          "node_occupancy": 0.34935304990757854,
+          "bounds_width": 270,
+          "bounds_height": 1082
+        },
+        "behavioral": {
+          "node_count": 18,
+          "edge_count": 17,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 1,
+          "min_node_gap": 0.0,
+          "node_occupancy": 0.130849125248807,
+          "bounds_width": 2030,
+          "bounds_height": 565.16
+        }
+      },
+      "behavioral_source_edges": 10
+    },
+    "04_action_language.xtuml": {
+      "classes": 1,
+      "diagrams": {
+        "class": {
+          "node_count": 1,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 1.0,
+          "bounds_width": 260,
+          "bounds_height": 104
+        },
+        "state": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "action": {
+          "node_count": 14,
+          "edge_count": 15,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 35.0,
+          "node_occupancy": 0.19182825484764543,
+          "bounds_width": 720,
+          "bounds_height": 1444
+        },
+        "behavioral": {
+          "node_count": 16,
+          "edge_count": 15,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 25.199999999999818,
+          "node_occupancy": 0.04508434665486159,
+          "bounds_width": 2030,
+          "bounds_height": 1129.6799999999998
+        }
+      },
+      "behavioral_source_edges": 15
+    },
+    "05_parser_smoke.xtuml": {
+      "classes": 1,
+      "diagrams": {
+        "class": {
+          "node_count": 1,
+          "edge_count": 1,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 1.0,
+          "bounds_width": 262,
+          "bounds_height": 196
+        },
+        "state": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "action": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "behavioral": {
+          "node_count": 2,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0.0,
+          "bounds_width": 2030,
+          "bounds_height": 48
+        }
+      },
+      "behavioral_source_edges": 0
+    },
+    "action_language.xtuml": {
+      "classes": 1,
+      "diagrams": {
+        "class": {
+          "node_count": 1,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 1.0,
+          "bounds_width": 260,
+          "bounds_height": 104
+        },
+        "state": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "action": {
+          "node_count": 10,
+          "edge_count": 10,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 39.0,
+          "node_occupancy": 0.1925626334119762,
+          "bounds_width": 720,
+          "bounds_height": 989
+        },
+        "behavioral": {
+          "node_count": 12,
+          "edge_count": 10,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 28.079999999999927,
+          "node_occupancy": 0.043656817397918116,
+          "bounds_width": 2030,
+          "bounds_height": 802.0799999999999
+        }
+      },
+      "behavioral_source_edges": 10
+    },
+    "state_machine_enhanced.xtuml": {
+      "classes": 1,
+      "diagrams": {
+        "class": {
+          "node_count": 1,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 1.0,
+          "bounds_width": 260,
+          "bounds_height": 100
+        },
+        "state": {
+          "node_count": 3,
+          "edge_count": 2,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 100.0,
+          "node_occupancy": 0.7033333333333334,
+          "bounds_width": 750,
+          "bounds_height": 120
+        },
+        "action": {
+          "node_count": 9,
+          "edge_count": 6,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 39.0,
+          "node_occupancy": 0.34935304990757854,
+          "bounds_width": 270,
+          "bounds_height": 1082
+        },
+        "behavioral": {
+          "node_count": 17,
+          "edge_count": 15,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0.0,
+          "node_occupancy": 0.11283774732958485,
+          "bounds_width": 2030,
+          "bounds_height": 565.16
+        }
+      },
+      "behavioral_source_edges": 8
+    },
+    "student_order.xtuml": {
+      "classes": 2,
+      "diagrams": {
+        "class": {
+          "node_count": 2,
+          "edge_count": 1,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 82.0,
+          "node_occupancy": 0.7296584078580853,
+          "bounds_width": 304.0,
+          "bounds_height": 359
+        },
+        "state": {
+          "node_count": 4,
+          "edge_count": 3,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 100.0,
+          "node_occupancy": 0.3708791208791209,
+          "bounds_width": 980,
+          "bounds_height": 260
+        },
+        "action": {
+          "node_count": 0,
+          "edge_count": 0,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0,
+          "node_occupancy": 0,
+          "bounds_width": 0,
+          "bounds_height": 0
+        },
+        "behavioral": {
+          "node_count": 6,
+          "edge_count": 3,
+          "missing_endpoints": 0,
+          "overlapping_node_pairs": 0,
+          "orthogonal_route_violations": 0,
+          "obstacle_collisions": 0,
+          "edge_crossings": 0,
+          "min_node_gap": 0.0,
+          "node_occupancy": 0.08187442068757225,
+          "bounds_width": 2030,
+          "bounds_height": 378.4
+        }
+      },
+      "behavioral_source_edges": 3
+    }
+  },
+  "negative_examples": {
+    "negative_01_unknown_parent.xtuml": {
+      "rejected": true,
+      "reason": "Class 'Child' mewarisi class yang tidak ada: 'MissingParent'."
+    },
+    "negative_02_invalid_cardinality.xtuml": {
+      "rejected": true,
+      "reason": "Baris 7: batas maksimum multiplicity tidak boleh lebih kecil dari minimum."
+    },
+    "negative_03_missing_state_action.xtuml": {
+      "rejected": true,
+      "reason": "State entry action 'MissingAction' pada 'Order' tidak ditemukan."
+    }
+  },
+  "summary": {
+    "positive_examples": 8,
+    "negative_examples": 3,
+    "scenes_inspected": 32,
+    "nodes_inspected": 221,
+    "edges_inspected": 190,
+    "result": "PASS"
+  }
+}

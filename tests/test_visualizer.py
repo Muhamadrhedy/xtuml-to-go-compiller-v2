@@ -1,6 +1,7 @@
 import unittest
 from xtuml_go.parser import parse
-from xtuml_go.visualizer import draw_class_diagram, draw_state_diagram, draw_action_diagram
+from xtuml_go.visualizer import draw_class_diagram, draw_state_diagram, draw_action_diagram, build_scene, build_behavioral_scene, _scene_routes
+from xtuml_go.routing import edge_label_positions
 
 class FakeCanvas:
     def __init__(self):
@@ -40,6 +41,68 @@ class VisualizerTests(unittest.TestCase):
         self.assertIn("polygon", kinds)
         self.assertIn("rectangle", kinds)
         self.assertTrue(any("status" in str(call) for call in canvas.calls))
+
+    def test_behavioral_scene_integrates_state_action_and_invocation(self):
+        scene = build_behavioral_scene(self.model)
+        node_ids = {node.id for node in scene.nodes}
+        self.assertIn("lane:state", node_ids)
+        self.assertIn("lane:action", node_ids)
+        self.assertIn("state:Student.StudentLifecycle.New", node_ids)
+        self.assertIn("action:Student.Enroll:start", node_ids)
+        self.assertTrue(any(edge.kind == "invocation" for edge in scene.edges))
+        invocation_edges = [edge for edge in scene.edges if edge.kind == "invocation"]
+        self.assertTrue(any(edge.target == "action:Student.Enroll:start" for edge in invocation_edges))
+
+    def test_scene_edges_use_orthogonal_routes(self):
+        for scene in (build_scene("class", self.model), build_behavioral_scene(self.model)):
+            routes = _scene_routes(scene)
+            self.assertEqual(len(routes), sum(edge.source != edge.target for edge in scene.edges))
+            for points in routes.values():
+                for start, end in zip(points, points[1:]):
+                    self.assertTrue(
+                        abs(start[0] - end[0]) < 1e-6 or abs(start[1] - end[1]) < 1e-6,
+                        "Every routed connector segment must be horizontal or vertical",
+                    )
+
+    def test_edge_labels_have_deterministic_clear_positions(self):
+        scene = build_scene("class", self.model)
+        routes = _scene_routes(scene)
+        first = edge_label_positions(scene, routes)
+        second = edge_label_positions(scene, routes)
+        self.assertEqual(first, second)
+        self.assertTrue(first)
+        for edge_index, (x, y, width) in first.items():
+            self.assertGreater(width, 0)
+            edge = scene.edges[edge_index]
+            for node in scene.nodes:
+                if node.id in (edge.source, edge.target):
+                    continue
+                self.assertFalse(
+                    x-width/2 < node.x+node.w and x+width/2 > node.x and
+                    y-9 < node.y+node.h and y+9 > node.y,
+                    f"Label for edge {edge_index} overlaps {node.id}",
+                )
+
+    def test_behavioral_invocation_cards_include_source_context(self):
+        scene = build_behavioral_scene(self.model)
+        cards = [node for node in scene.nodes if node.kind == "invoke"]
+        self.assertTrue(cards)
+        self.assertTrue(all(node.details for node in cards))
+        self.assertTrue(all(node.h >= 48 for node in cards))
+
+    def test_behavioral_scene_exports_png_and_svg(self):
+        import tempfile
+        from pathlib import Path
+        from xtuml_go.visualizer import export_scene
+        scene = build_behavioral_scene(self.model)
+        with tempfile.TemporaryDirectory() as folder:
+            png = Path(folder) / "behavioral.png"
+            svg = Path(folder) / "behavioral.svg"
+            export_scene(scene, png, "png", scale=1)
+            export_scene(scene, svg, "svg")
+            self.assertTrue(png.exists() and png.stat().st_size > 0)
+            self.assertIn("<svg", svg.read_text(encoding="utf-8"))
+            self.assertIn("CALL Enroll", svg.read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

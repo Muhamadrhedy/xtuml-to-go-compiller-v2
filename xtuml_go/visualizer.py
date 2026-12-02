@@ -12,29 +12,13 @@ NAVY="#0C2C55"; TEAL="#296374"; CYAN="#629FAF"; IVORY="#EDEEDC"
 WHITE="#FFFFFF"; INK="#17283D"; MUTED="#607487"; BORDER="#D5DFDF"
 PURPLE="#6C5B7B"; ORANGE="#A66A32"; BG="#F8FAF8"
 
-@dataclass
-class Node:
-    id: str
-    label: str
-    kind: str
-    x: float
-    y: float
-    w: float=220
-    h: float=100
-    details: list[str]=field(default_factory=list)
-
-@dataclass
-class Edge:
-    source: str
-    target: str
-    label: str=""
-    kind: str="association"
-
-@dataclass
-class Scene:
-    title: str
-    nodes: list[Node]=field(default_factory=list)
-    edges: list[Edge]=field(default_factory=list)
+from .scene import Node, Edge, Scene
+from .class_layout import _layout_class_components, ClassLayoutEngine
+from .routing import (
+    _rect_intersection, _self_loop_points, _edge_points, _segment_hits_rect,
+    _polyline_length, _route_orthogonal, _scene_routes, edge_label_positions, OrthogonalRoutingEngine,
+)
+from .behavioral_layout import BehavioralLayoutEngine
 
 def _position(positions, key, default):
     value=positions.get(key)
@@ -56,115 +40,10 @@ def _bounds(scene):
     bottom=max(n.y+n.h for n in scene.nodes)
     return (0,0,max(900,right+100),max(500,bottom+100))
 
-def _rect_intersection(node, toward_x, toward_y):
-    cx,cy=node.x+node.w/2,node.y+node.h/2
-    dx,dy=toward_x-cx,toward_y-cy
-    if dx==0 and dy==0: return cx,cy
-    tx=(node.w/2)/abs(dx) if dx else float("inf")
-    ty=(node.h/2)/abs(dy) if dy else float("inf")
-    t=min(tx,ty)
-    return cx+dx*t,cy+dy*t
-
-def _self_loop_points(node, index=0, scale=1.0):
-    """Return a cubic loop routed outside the right edge of a self-associated node."""
-    offset=34+index*28
-    x=node.x+node.w
-    top=node.y+node.h*(0.22-index*0.04)
-    bottom=node.y+node.h*(0.78+index*0.04)
-    reach=x+78+index*42
-    return [(x-2,top),(reach,top-offset),(reach,bottom+offset),(x-2,bottom)]
-
-def _edge_points(edge, node_map, self_index=0):
-    a=node_map.get(edge.source); b=node_map.get(edge.target)
-    if not a or not b: return None
-    if edge.source==edge.target:
-        return _self_loop_points(a,self_index)
-    ac=(a.x+a.w/2,a.y+a.h/2); bc=(b.x+b.w/2,b.y+b.h/2)
-    return [_rect_intersection(a,*bc),_rect_intersection(b,*ac)]
-
-
-def behavioral_action_offset(model):
-    """Return the horizontal offset used for Action Flows in the integrated view."""
-    state_scene = build_scene("state", model)
-    action_scene = build_scene("action", model)
-    state_right = max((node.x + node.w for node in state_scene.nodes), default=700)
-    action_left = min((node.x for node in action_scene.nodes), default=380)
-    return max(520, state_right + 200 - action_left)
-
-
 def build_scene(kind, model, positions=None):
     positions=positions or {}
-    if kind not in ("class","state","action","behavioral"):
+    if kind not in ("class","state","action"):
         raise ValueError(f"Unknown diagram kind: {kind}")
-    if kind == "behavioral":
-        state_scene = build_scene("state", model)
-        action_scene = build_scene("action", model)
-        scene = Scene("INTEGRATED BEHAVIORAL DIAGRAM")
-
-        # Keep the state machine on the left and action control-flow graphs on
-        # the right. Stable node IDs are retained for layout persistence.
-        for node in state_scene.nodes:
-            scene.nodes.append(node)
-        # Place each initial pseudostate immediately to the left of its
-        # initial state instead of leaving it at the end of the auto-grid.
-        state_nodes = {node.id: node for node in scene.nodes if node.kind == "state"}
-        for owner in model.classes:
-            sm = owner.state_machine
-            if not sm:
-                continue
-            initial_node = next(
-                (node for node in scene.nodes
-                 if node.id == f"initial:{owner.name}.{sm.name}"),
-                None
-            )
-            target_node = state_nodes.get(f"state:{owner.name}.{sm.name}.{sm.initial}")
-            if initial_node and target_node:
-                initial_node.x = target_node.x - 78
-                initial_node.y = target_node.y + target_node.h / 2 - initial_node.h / 2
-        action_offset = behavioral_action_offset(model)
-        for node in action_scene.nodes:
-            node.x += action_offset
-            scene.nodes.append(node)
-
-        scene.edges.extend(state_scene.edges)
-        scene.edges.extend(action_scene.edges)
-
-        # Section headers make the two coordinated views explicit.
-        scene.nodes.extend([
-            Node("behavioral:section:state", "STATE MACHINES", "section", 60, 25, 720, 42),
-            Node("behavioral:section:actions", "ACTION FLOWS", "section", action_offset + 60, 25, 760, 42),
-        ])
-
-        action_starts = {
-            (action.owner, action.name): f"action:{action.owner}.{action.name}:start"
-            for action in model.actions
-        }
-        for c in model.classes:
-            sm = c.state_machine
-            if not sm:
-                continue
-            for tr in sm.transitions:
-                if tr.action and (c.name, tr.action) in action_starts:
-                    target_id = f"state:{c.name}.{sm.name}.{tr.target}"
-                    scene.edges.append(Edge(
-                        target_id, action_starts[(c.name, tr.action)],
-                        f"{tr.event} invokes {tr.action}", "action_invocation"
-                    ))
-            for state in sm.states:
-                state_id = f"state:{c.name}.{sm.name}.{state.name}"
-                for phase, action_name in (("entry", state.entry_action), ("exit", state.exit_action)):
-                    if action_name and (c.name, action_name) in action_starts:
-                        scene.edges.append(Edge(
-                            state_id, action_starts[(c.name, action_name)],
-                            f"{phase}: {action_name}", "action_invocation"
-                        ))
-
-        # Apply saved manual positions after the default side-by-side layout.
-        for node in scene.nodes:
-            if node.id in positions:
-                node.x, node.y = _position(positions, node.id, (node.x, node.y))
-        return scene
-
     scene=Scene({"class":"CLASS DIAGRAM","state":"STATE MACHINE DIAGRAM","action":"ACTION LANGUAGE DIAGRAM"}[kind])
     if kind=="class":
         items=[]
@@ -190,6 +69,15 @@ def build_scene(kind, model, positions=None):
                                     "self_association" if a.source==a.target else "association"))
             if a.source==a.target:
                 self_counts[a.source]=self_counts.get(a.source,0)+1
+        ClassLayoutEngine().layout(scene)
+        for node in scene.nodes:
+            if node.kind == "class":
+                saved = positions.get(node.id)
+                if isinstance(saved, (list, tuple)) and len(saved) == 2:
+                    try:
+                        node.x, node.y = float(saved[0]), float(saved[1])
+                    except (TypeError, ValueError):
+                        pass
     elif kind=="state":
         all_items=[]
         for c in model.classes:
@@ -304,15 +192,37 @@ def build_scene(kind, model, positions=None):
             cursor_y=max_y+145
     return scene
 
+
+def build_behavioral_scene(model, positions=None):
+    """Build semantic state/action scenes, then compose them via the layout engine."""
+    positions = positions or {}
+    state_scene = build_scene("state", model, positions)
+    action_scene = build_scene("action", model, positions)
+    return BehavioralLayoutEngine().layout(model, state_scene, action_scene, positions)
+
+
 def _draw_text(canvas, x, y, text, *, fill=INK, font=("Segoe UI",9), anchor="center", width=None, tags=()):
-    canvas.create_text(x,y,text=text,fill=fill,font=font,anchor=anchor,width=width,tags=tags)
+    return canvas.create_text(x,y,text=text,fill=fill,font=font,anchor=anchor,width=width,tags=tags)
+
+
+def _draw_edge_label(canvas, x, y, label, color, tags=()):
+    text_id = _draw_text(canvas,x,y,label,fill=color,font=("Segoe UI",8,"bold"),width=260,tags=tags)
+    bounds = canvas.bbox(text_id)
+    if bounds and hasattr(canvas, "tag_lower"):
+        pad=3
+        bg_id=canvas.create_rectangle(bounds[0]-pad,bounds[1]-1,bounds[2]+pad,bounds[3]+1,
+                                      fill=BG,outline=BG,tags=("edge-label-bg", *tags))
+        canvas.tag_lower(bg_id,text_id)
+    return text_id
 
 def draw_scene(canvas, scene, on_drag=None):
     canvas.delete("all")
     canvas.configure(background=BG)
     node_map={n.id:n for n in scene.nodes}
     self_counts={}
-    for e in scene.edges:
+    routes=OrthogonalRoutingEngine().route_scene(scene)
+    label_positions=edge_label_positions(scene,routes)
+    for edge_index,e in enumerate(scene.edges):
         if e.source==e.target:
             self_counts[e.source]=self_counts.get(e.source,0)+1
             idx=self_counts[e.source]-1
@@ -321,30 +231,38 @@ def draw_scene(canvas, scene, on_drag=None):
             x1,y1,x2,y2=_self_loop_points(n,idx)[0][0],_self_loop_points(n,idx)[0][1],_self_loop_points(n,idx)[3][0],_self_loop_points(n,idx)[3][1]
             pts=_self_loop_points(n,idx)
             flat=[v for p in pts for v in p]
-            canvas.create_line(*flat,fill=TEAL,width=2,arrow="last",smooth=True,splinesteps=24,tags=("edge",))
-            _draw_text(canvas,n.x+n.w+92+idx*42,n.y+n.h/2+(idx*30-15),e.label,fill=TEAL,font=("Segoe UI",8,"bold"))
+            canvas.create_line(*flat,fill=TEAL,width=2,arrow="last",smooth=True,splinesteps=24,tags=("edge",f"edge:{edge_index}"))
+            _draw_text(canvas,n.x+n.w+92+idx*42,n.y+n.h/2+(idx*30-15),e.label,fill=TEAL,font=("Segoe UI",8,"bold"),tags=(f"edge-label:{edge_index}",))
             continue
         a=node_map.get(e.source); b=node_map.get(e.target)
-        pts=_edge_points(e,node_map)
+        pts=routes.get(edge_index) or _edge_points(e,node_map)
         if not pts or not a or not b: continue
-        (x1,y1),(x2,y2)=pts
         color=PURPLE if e.kind=="inheritance" else TEAL
         if e.kind=="initial": color=INK
-        if e.kind=="action_invocation": color=ORANGE
-        dash=(6, 3) if e.kind=="action_invocation" else None
-        canvas.create_line(x1,y1,x2,y2,fill=color,width=2,arrow="last",dash=dash,tags=("edge",))
-        if e.label:
-            if e.kind=="transition":
-                mx,my=(x1+x2)/2,min(a.y,b.y)-20
-            else:
-                mx,my=(x1+x2)/2,(y1+y2)/2-18
-            _draw_text(canvas,mx,my,e.label,fill=color,font=("Segoe UI",8,"bold"),width=280)
+        if e.kind=="invocation": color=ORANGE
+        dash=(5, 3) if e.kind=="invocation" else None
+        flat=[coordinate for point in pts for coordinate in point]
+        canvas.create_line(*flat,fill=color,width=2,dash=dash,arrow="last",joinstyle="round",tags=("edge",f"edge:{edge_index}"))
+        if e.label and e.kind != "invocation":
+            label = label_positions.get(edge_index)
+            if label:
+                _draw_edge_label(canvas,label[0],label[1],e.label,color,tags=(f"edge-label:{edge_index}",))
     for n in scene.nodes:
         x,y,w,h=n.x,n.y,n.w,n.h
         tags=("node",f"node:{n.id}")
-        if n.kind=="section":
-            canvas.create_rectangle(x,y,x+w,y+h,fill=NAVY,outline=NAVY,tags=tags)
-            _draw_text(canvas,x+16,y+h/2,n.label,fill=WHITE,font=("Segoe UI",10,"bold"),anchor="w",tags=tags)
+        if n.kind=="lane":
+            canvas.create_rectangle(x,y,x+w,y+h,fill=NAVY,outline=NAVY,
+                                    width=1,tags=tags)
+            _draw_text(canvas,x+18,y+h/2,n.label,fill=WHITE,
+                       font=("Segoe UI",11,"bold"),anchor="w",tags=tags)
+        elif n.kind=="invoke":
+            canvas.create_rectangle(x,y,x+w,y+h,fill="#FFF4E5",outline=ORANGE,
+                                    width=2,dash=(4,2),tags=tags)
+            _draw_text(canvas,x+w/2,y+17,n.label,fill="#7C4A1D",
+                       font=("Segoe UI",8,"bold"),width=w-12,tags=tags)
+            if n.details:
+                _draw_text(canvas,x+w/2,y+37,n.details[0],fill=MUTED,
+                           font=("Segoe UI",7),width=w-12,tags=tags)
         elif n.kind=="decision":
             pts=[x+w/2,y,x+w,y+h/2,x+w/2,y+h,x,y+h/2]
             canvas.create_polygon(pts,fill="#FFF2DD",outline=ORANGE,width=2,tags=tags)
@@ -387,33 +305,47 @@ def export_scene(scene, path, fmt="svg", scale=2):
     if fmt=="svg":
         parts=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
                f'<rect width="100%" height="100%" fill="{BG}"/>',
-               '<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#296374"/></marker><marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#A66A32"/></marker></defs>']
+               '<defs>'
+               '<marker id="arrow-teal" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#296374"/></marker>'
+               '<marker id="arrow-purple" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#6C5B7B"/></marker>'
+               '<marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#A66A32"/></marker>'
+               '</defs>']
         self_counts={}
-        for e in scene.edges:
+        routes=OrthogonalRoutingEngine().route_scene(scene)
+        label_positions=edge_label_positions(scene,routes)
+        for edge_index,e in enumerate(scene.edges):
             a=nm.get(e.source); b=nm.get(e.target)
             if not a or not b: continue
             if e.source==e.target:
                 idx=self_counts.get(e.source,0); self_counts[e.source]=idx+1
                 p=_self_loop_points(a,idx)
                 d=f"M {p[0][0]} {p[0][1]} C {p[1][0]} {p[1][1]}, {p[2][0]} {p[2][1]}, {p[3][0]} {p[3][1]}"
-                parts.append(f'<path d="{d}" fill="none" stroke="{TEAL}" stroke-width="2" marker-end="url(#arrow)"/>')
+                parts.append(f'<path d="{d}" fill="none" stroke="{TEAL}" stroke-width="2" marker-end="url(#arrow-teal)"/>')
                 parts.append(f'<text x="{a.x+a.w+92+idx*42}" y="{a.y+a.h/2+(idx*30-15)}" text-anchor="middle" font-size="12" fill="{TEAL}">{html.escape(e.label)}</text>')
                 continue
-            p=_edge_points(e,nm)
+            p=routes.get(edge_index) or _edge_points(e,nm)
             if not p: continue
-            (x1,y1),(x2,y2)=p
-            color=PURPLE if e.kind=="inheritance" else (ORANGE if e.kind=="action_invocation" else TEAL)
-            dash=' stroke-dasharray="7 4"' if e.kind=="action_invocation" else ""
-            marker = "arrow-orange" if e.kind == "action_invocation" else "arrow"
-            parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" stroke-width="2"{dash} marker-end="url(#{marker})"/>')
-            if e.label:
-                label_y=min(a.y,b.y)-18 if e.kind=="transition" else (y1+y2)/2-16
-                parts.append(f'<text x="{(x1+x2)/2}" y="{label_y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="{color}">{html.escape(e.label)}</text>')
+            color=PURPLE if e.kind=="inheritance" else (ORANGE if e.kind=="invocation" else TEAL)
+            dash=' stroke-dasharray="6 4"' if e.kind=="invocation" else ''
+            points=" ".join(f"{x},{y}" for x,y in p)
+            marker_id = "arrow-purple" if e.kind == "inheritance" else ("arrow-orange" if e.kind == "invocation" else "arrow-teal")
+            parts.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2" stroke-linejoin="round"{dash} marker-end="url(#{marker_id})"/>')
+            if e.label and e.kind != "invocation":
+                label = label_positions.get(edge_index)
+                if label:
+                    tx,ty,_width = label
+                    parts.append(f'<text x="{tx}" y="{ty}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" fill="{color}" stroke="{BG}" stroke-width="4" paint-order="stroke">{html.escape(e.label)}</text>')
         for n in scene.nodes:
-            fill={"class":WHITE,"state":"#EAF1F2","decision":"#FFF2DD","return":"#E8E2EF","start":TEAL,"end":NAVY,"initial":NAVY,"branch":"#F3F0F6","merge":"#F3F0F6","section":NAVY}.get(n.kind,WHITE)
-            if n.kind=="section":
-                parts.append(f'<rect x="{n.x}" y="{n.y}" width="{n.w}" height="{n.h}" rx="5" fill="{NAVY}"/>')
-                parts.append(f'<text x="{n.x+16}" y="{n.y+27}" font-family="Segoe UI, sans-serif" font-size="14" font-weight="bold" fill="{WHITE}">{html.escape(n.label)}</text>')
+            fill={"class":WHITE,"state":"#EAF1F2","decision":"#FFF2DD","return":"#E8E2EF","start":TEAL,"end":NAVY,"initial":NAVY,"branch":"#F3F0F6","merge":"#F3F0F6"}.get(n.kind,WHITE)
+            if n.kind in ("lane", "invoke"):
+                fill = NAVY if n.kind == "lane" else "#FFF4E5"
+                stroke = NAVY if n.kind == "lane" else ORANGE
+                parts.append(f'<rect x="{n.x}" y="{n.y}" width="{n.w}" height="{n.h}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="2"/>')
+                text_fill = WHITE if n.kind == "lane" else "#7C4A1D"
+                parts.append(f'<text x="{n.x+n.w/2}" y="{n.y+n.h/2+ (0 if n.kind == "invoke" else 5)}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" font-weight="bold" fill="{text_fill}">{html.escape(n.label)}</text>')
+                if n.kind == "invoke" and n.details:
+                    parts.append(f'<text x="{n.x+n.w/2}" y="{n.y+n.h-6}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="9" fill="{MUTED}">{html.escape(n.details[0])}</text>')
+                continue
             elif n.kind=="decision":
                 pts=f"{n.x+n.w/2},{n.y} {n.x+n.w},{n.y+n.h/2} {n.x+n.w/2},{n.y+n.h} {n.x},{n.y+n.h/2}"
                 parts.append(f'<polygon points="{pts}" fill="{fill}" stroke="{ORANGE}" stroke-width="2"/>')
@@ -423,8 +355,6 @@ def export_scene(scene, path, fmt="svg", scale=2):
                     parts.append(f'<circle cx="{n.x+n.w/2}" cy="{n.y+n.h/2}" r="{min(n.w,n.h)*0.16}" fill="{WHITE}"/>')
             else:
                 parts.append(f'<rect x="{n.x}" y="{n.y}" width="{n.w}" height="{n.h}" rx="5" fill="{fill}" stroke="{TEAL}" stroke-width="2"/>')
-            if n.kind=="section":
-                continue
                 if n.kind=="class":
                     parts.append(f'<rect x="{n.x}" y="{n.y}" width="{n.w}" height="38" fill="{NAVY}"/>')
             color=WHITE if n.kind in ("start","end","initial") else INK
@@ -451,7 +381,9 @@ def export_scene(scene, path, fmt="svg", scale=2):
         except OSError:
             font=bold=small=ImageFont.load_default()
         self_counts={}
-        for e in scene.edges:
+        routes=OrthogonalRoutingEngine().route_scene(scene)
+        label_positions=edge_label_positions(scene,routes)
+        for edge_index,e in enumerate(scene.edges):
             a=nm.get(e.source); b=nm.get(e.target)
             if not a or not b: continue
             if e.source==e.target:
@@ -466,39 +398,35 @@ def export_scene(scene, path, fmt="svg", scale=2):
                 d.line(points,fill=TEAL,width=2*scale)
                 x2,y2=points[-1]; x1,y1=points[-2]
             else:
-                p=_edge_points(e,nm)
+                p=routes.get(edge_index) or _edge_points(e,nm)
                 if not p: continue
-                (sx,sy),(ex,ey)=p
-                x1,y1,x2,y2=xy(sx),xy(sy),xy(ex),xy(ey)
-                edge_color = PURPLE if e.kind=="inheritance" else (ORANGE if e.kind=="action_invocation" else TEAL)
-                if e.kind == "action_invocation":
-                    length = math.hypot(x2-x1, y2-y1) or 1
-                    ux, uy = (x2-x1)/length, (y2-y1)/length
-                    step = 11 * scale
-                    pos = 0.0
-                    while pos < length:
-                        end = min(pos + 6*scale, length)
-                        d.line((x1+ux*pos, y1+uy*pos, x1+ux*end, y1+uy*end), fill=edge_color, width=2*scale)
-                        pos += step
-                else:
-                    d.line((x1,y1,x2,y2),fill=edge_color,width=2*scale)
+                scaled=[(xy(px),xy(py)) for px,py in p]
+                d.line(scaled,fill=PURPLE if e.kind=="inheritance" else (ORANGE if e.kind=="invocation" else TEAL),width=2*scale,joint="curve")
+                (x1,y1),(x2,y2)=scaled[-2],scaled[-1]
             ang=math.atan2(y2-y1,x2-x1); r=10*scale
-            arrow_color = ORANGE if e.kind == "action_invocation" else TEAL
+            arrow_color=PURPLE if e.kind=="inheritance" else (ORANGE if e.kind=="invocation" else TEAL)
             d.polygon([(x2,y2),(x2-r*math.cos(ang-.45),y2-r*math.sin(ang-.45)),(x2-r*math.cos(ang+.45),y2-r*math.sin(ang+.45))],fill=arrow_color)
-            if e.label:
-                if e.source==e.target: tx,ty=xy(a.x+a.w+92+idx*42),xy(a.y+a.h/2+(idx*30-15))
-                elif e.kind=="transition":
-                    tx,ty=(x1+x2)//2,xy(min(a.y,b.y)-20)
+            if e.label and e.kind != "invocation":
+                if e.source==e.target:
+                    tx,ty=xy(a.x+a.w+92+idx*42),xy(a.y+a.h/2+(idx*30-15))
                 else:
-                    tx,ty=(x1+x2)//2,(y1+y2)//2-18*scale
-                label_color = ORANGE if e.kind=="action_invocation" else TEAL
-                d.text((tx,ty),e.label,fill=label_color,font=small,anchor="mm")
+                    label=label_positions.get(edge_index)
+                    if not label:
+                        continue
+                    tx,ty=xy(label[0]),xy(label[1])
+                d.text((tx,ty),e.label,fill=arrow_color,font=small,anchor="mm",stroke_width=max(1,scale),stroke_fill=BG)
         for n in scene.nodes:
             box=(xy(n.x),xy(n.y),xy(n.x+n.w),xy(n.y+n.h))
-            fill={"class":WHITE,"state":"#EAF1F2","decision":"#FFF2DD","return":"#E8E2EF","start":TEAL,"end":NAVY,"initial":NAVY,"branch":"#F3F0F6","merge":"#F3F0F6","section":NAVY}.get(n.kind,WHITE)
-            if n.kind == "section":
-                d.rounded_rectangle(box,radius=5*scale,fill=NAVY,outline=NAVY)
-                d.text((xy(n.x+16),xy(n.y+n.h/2)),n.label,fill=WHITE,font=bold,anchor="lm")
+            fill={"class":WHITE,"state":"#EAF1F2","decision":"#FFF2DD","return":"#E8E2EF","start":TEAL,"end":NAVY,"initial":NAVY,"branch":"#F3F0F6","merge":"#F3F0F6"}.get(n.kind,WHITE)
+            if n.kind in ("lane", "invoke"):
+                node_fill = NAVY if n.kind == "lane" else "#FFF4E5"
+                outline = NAVY if n.kind == "lane" else ORANGE
+                d.rounded_rectangle(box,radius=7*scale,fill=node_fill,outline=outline,width=2*scale)
+                text_fill = WHITE if n.kind == "lane" else "#7C4A1D"
+                d.text((xy(n.x+n.w/2),xy(n.y+n.h/2 - (5 if n.kind == "invoke" else 0))),n.label,fill=text_fill,font=bold,anchor="mm")
+                if n.kind == "invoke" and n.details:
+                    d.text((xy(n.x+n.w/2),xy(n.y+n.h-8)),n.details[0],fill=MUTED,font=small,anchor="mm")
+                continue
             elif n.kind in ("start","end","initial"):
                 d.ellipse(box,fill=fill,outline=TEAL,width=2*scale)
                 if n.kind=="initial":
@@ -507,8 +435,6 @@ def export_scene(scene, path, fmt="svg", scale=2):
                     d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=WHITE)
             else:
                 d.rounded_rectangle(box,radius=5*scale,fill=fill,outline=TEAL,width=2*scale)
-            if n.kind == "section":
-                continue
             if n.kind=="class":
                 d.rectangle((xy(n.x),xy(n.y),xy(n.x+n.w),xy(n.y+38)),fill=NAVY)
                 d.text((xy(n.x+n.w/2),xy(n.y+19)),n.label,fill=WHITE,font=bold,anchor="mm")

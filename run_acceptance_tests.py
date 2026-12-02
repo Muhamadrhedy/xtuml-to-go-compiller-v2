@@ -92,7 +92,6 @@ def main():
     class_scene = build_scene("class", full)
     state_scene = build_scene("state", full)
     action_scene = build_scene("action", full)
-    behavioral_scene = build_scene("behavioral", full)
     check(len(class_scene.nodes) == len(full.classes), "Class diagram tidak menampilkan semua class.")
     check(any(e.kind == "inheritance" for e in class_scene.edges), "Generalization edge tidak muncul.")
     check(any("manager" in e.label for e in class_scene.edges), "Self-association edge tidak muncul.")
@@ -102,16 +101,9 @@ def main():
     check(len(action_scene.nodes) >= 10 and len(action_scene.edges) >= 5,
           "Action diagram tidak menampilkan blok/statement yang cukup.")
     check(any(n.kind == "decision" for n in action_scene.nodes), "Node IF/WHILE tidak divisualisasikan.")
-    check(any(n.label == "STATE MACHINES" for n in behavioral_scene.nodes),
-          "Integrated Behavioral Diagram tidak menampilkan area State Machine.")
-    check(any(n.label == "ACTION FLOWS" for n in behavioral_scene.nodes),
-          "Integrated Behavioral Diagram tidak menampilkan area Action Flow.")
-    check(any(e.kind == "action_invocation" for e in behavioral_scene.edges),
-          "Relasi pemanggilan action dari state machine tidak divisualisasikan.")
     print(f"[PASS] Class diagram: {len(class_scene.nodes)} node, {len(class_scene.edges)} edge")
     print(f"[PASS] State diagram: {len(state_scene.nodes)} node, {len(state_scene.edges)} edge")
     print(f"[PASS] Action diagram: {len(action_scene.nodes)} node, {len(action_scene.edges)} edge")
-    print(f"[PASS] Integrated Behavioral Diagram: {len(behavioral_scene.nodes)} node, {len(behavioral_scene.edges)} edge")
 
     print("\\nALL ACCEPTANCE CHECKS PASSED.")
     print("Catatan: ini menguji subset xtUML yang memang didukung project, bukan seluruh spesifikasi UML.")
